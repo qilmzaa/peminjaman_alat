@@ -5,6 +5,7 @@ import {
   Barcode,
   Boxes,
   ClipboardCheck,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -21,7 +22,8 @@ import { getInitials, formatTanggal } from '../utils/format';
 import { ROLE_LABELS } from '../utils/constants';
 import { RoleBadge } from './Badges';
 
-const MENU = [
+const MENUS = {
+  admin: [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/pengajuan', label: 'Pengajuan', icon: ClipboardCheck },
     { to: '/pengembalian', label: 'Pengembalian', icon: RotateCcw },
@@ -31,13 +33,27 @@ const MENU = [
     { to: '/kategori', label: 'Kategori', icon: Tags },
     { to: '/pengguna', label: 'Pengguna', icon: Users },
     { to: '/log', label: 'Log Aktivitas', icon: ScrollText },
-];
+  ],
+  petugas: [
+    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/pengajuan', label: 'Pengajuan', icon: ClipboardCheck },
+    { to: '/pengembalian', label: 'Pengembalian', icon: RotateCcw },
+    { to: '/laporan', label: 'Laporan', icon: BarChart3 },
+    { to: '/alat', label: 'Daftar Alat', icon: Package },
+    { to: '/cetak-label', label: 'Cetak Label', icon: Barcode },
+  ],
+  peminjam: [
+    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/alat', label: 'Daftar Alat', icon: Package },
+    { to: '/peminjaman-saya', label: 'Peminjaman Saya', icon: ClipboardList },
+  ],
+};
 
 function SidebarContent({ onNavigate }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const menu = MENU;
+  const menu = MENUS[user.role] || MENUS.peminjam;
 
   const handleLogout = () => {
     logout();
@@ -115,9 +131,12 @@ export default function Layout() {
   }, [location.pathname]);
 
   const pageTitle = useMemo(() => {
-    const current = MENU.find((item) => item.to === location.pathname);
+    const menu = MENUS[user?.role] || MENUS.peminjam;
+    const current =
+      menu.find((item) => item.to === location.pathname) ||
+      menu.find((item) => item.to !== '/dashboard' && location.pathname.startsWith(`${item.to}/`));
     return current?.label || 'Dashboard';
-  }, [location.pathname]);
+  }, [location.pathname, user?.role]);
 
   const today = new Intl.DateTimeFormat('id-ID', {
     weekday: 'long',

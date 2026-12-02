@@ -75,6 +75,12 @@ export function getInitials(name) {
     .join('');
 }
 
+// Barcode per unit dibuat di web: ALT-001 -> ALT-001-1, ALT-001-2, ...
+export function unitBarcode(base, unit) {
+  const prefix = base || 'UNIT';
+  return `${prefix}-${Number(unit) || 1}`;
+}
+
 export function formatHari(value) {
   const days = Number(value || 0);
   if (days <= 0) return 'Tidak terlambat';

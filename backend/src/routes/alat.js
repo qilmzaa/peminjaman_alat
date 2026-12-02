@@ -1,10 +1,10 @@
 const express = require('express');
 const { pool } = require('../db');
-const { asyncHandler, createError, parseId, cleanString } = require('../utils/http');
+const { asyncHandler, createError, parseId, cleanString, splitUnitBarcode } = require('../utils/http');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(authenticate, authorize('admin'));
+router.use(authenticate);
 
 const KONDISI = ['baik', 'rusak ringan', 'rusak berat'];
 
@@ -21,7 +21,8 @@ async function findAlat(id) {
 }
 
 async function findAlatByBarcode(barcode) {
-  const [rows] = await pool.execute(`${SELECT_ALAT} WHERE v.barcode = ? LIMIT 1`, [barcode]);
+  const { base } = splitUnitBarcode(barcode);
+  const [rows] = await pool.execute(`${SELECT_ALAT} WHERE v.barcode IN (?, ?) LIMIT 1`, [barcode, base]);
   return rows[0] || null;
 }
 

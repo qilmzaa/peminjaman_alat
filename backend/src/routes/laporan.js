@@ -4,7 +4,7 @@ const { asyncHandler, createError, requireDate, cleanString } = require('../util
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(authenticate, authorize('admin'));
+router.use(authenticate, authorize('admin', 'petugas'));
 
 const STATUS = ['menunggu', 'disetujui', 'ditolak', 'dikembalikan'];
 

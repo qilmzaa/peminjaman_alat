@@ -11,6 +11,22 @@ const {
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
+
+router.get(
+  '/peminjam',
+  authenticate,
+  authorize('admin', 'petugas'),
+  asyncHandler(async (req, res) => {
+    const [rows] = await pool.execute(
+      `SELECT id_user, nama_lengkap, username
+         FROM users
+        WHERE role = 'peminjam' AND status = 'aktif'
+        ORDER BY nama_lengkap ASC, id_user ASC`
+    );
+    res.json({ data: rows });
+  })
+);
+
 router.use(authenticate, authorize('admin'));
 
 const ROLES = ['admin', 'petugas', 'peminjam'];

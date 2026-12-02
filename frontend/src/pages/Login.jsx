@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
 import { Spinner } from '../components/Loading';
@@ -8,6 +8,8 @@ import { getErrorMessage } from '../api/client';
 
 const DEMO_ACCOUNTS = [
   { label: 'Admin', username: 'admin', password: 'admin123' },
+  { label: 'Petugas', username: 'petugas1', password: 'petugas123' },
+  { label: 'Peminjam', username: 'siswa1', password: 'siswa123' },
 ];
 
 export default function Login() {
@@ -48,9 +50,9 @@ export default function Login() {
     <AuthShell>
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Selamat datang kembali</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">Masuk sebagai admin</h1>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">Masuk ke aplikasi</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          Hanya akun admin yang dapat mengakses sistem peminjaman alat.
+          Masuk dengan akun admin, petugas, atau peminjam sesuai peran Anda.
         </p>
       </div>
 
@@ -136,6 +138,13 @@ export default function Login() {
           Klik salah satu akun untuk mengisi form secara otomatis.
         </p>
       </div>
+
+      <p className="mt-6 text-center text-sm text-slate-500">
+        Belum punya akun peminjam?{' '}
+        <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-700">
+          Daftar sekarang
+        </Link>
+      </p>
 
     </AuthShell>
   );

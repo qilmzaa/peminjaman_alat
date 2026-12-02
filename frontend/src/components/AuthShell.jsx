@@ -1,9 +1,10 @@
-import { Boxes, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Boxes, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 const FEATURES = [
-  'Ajukan peminjaman atas nama peminjam.',
-  'Setujui pengajuan dan catat pengembalian alat.',
-  'Kelola inventaris, laporan, dan aktivitas.',
+  'Admin: kelola alat, kategori, pengguna, laporan, dan log aktivitas.',
+  'Petugas: setujui pengajuan, proses pengembalian, dan cetak label.',
+  'Peminjam: ajukan pinjam alat dan pantau peminjaman sendiri.',
 ];
 
 export default function AuthShell({ children }) {
@@ -36,7 +37,7 @@ export default function AuthShell({ children }) {
             </h1>
             <p className="mt-4 text-[15px] leading-relaxed text-slate-300">
               Satu tempat untuk mengajukan peminjaman, menyetujui pengajuan, memproses pengembalian, dan memantau
-              laporan inventaris Lab RPL.
+              laporan inventaris Lab RPL — dengan hak akses yang jelas untuk admin, petugas, dan peminjam.
             </p>
             <ul className="mt-8 space-y-3.5">
               {FEATURES.map((feature) => (
@@ -49,9 +50,10 @@ export default function AuthShell({ children }) {
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Akses administrator</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tiga peran pengguna</p>
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
-              Seluruh pengelolaan peminjaman dan inventaris dilakukan dari panel admin.
+              Admin mengelola seluruh sistem, petugas menangani pengajuan dan pengembalian, dan peminjam mengajukan
+              pinjam alat laboratorium.
             </p>
           </div>
         </div>
@@ -59,6 +61,14 @@ export default function AuthShell({ children }) {
 
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
         <div className="w-full max-w-md">
+          <Link
+            to="/"
+            className="mb-6 inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 -ml-2 text-sm font-semibold text-slate-500 transition hover:bg-slate-200/60 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-slate-300"
+          >
+            <ArrowLeft size={16} />
+            Kembali ke beranda
+          </Link>
+
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-600/25">
               <Boxes size={23} className="text-white" />

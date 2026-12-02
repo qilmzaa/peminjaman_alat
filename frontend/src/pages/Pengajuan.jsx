@@ -80,7 +80,7 @@ export default function Pengajuan() {
     setCreateForm(emptyCreateForm());
     try {
       const [usersResponse, alatResponse] = await Promise.all([
-        api.get('/users', { params: { role: 'peminjam', status: 'aktif', limit: 100 } }),
+        api.get('/users/peminjam'),
         api.get('/alat'),
       ]);
       const peminjam = usersResponse.data.data;

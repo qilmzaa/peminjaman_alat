@@ -47,6 +47,15 @@ function cleanString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Memisahkan barcode unit (contoh: ALT-001-2 -> base ALT-001, unit 2).
+// Barcode per unit dibuat di web, jadi pencarian di database cukup memakai basisnya.
+function splitUnitBarcode(value) {
+  const raw = cleanString(value);
+  const match = raw.match(/^(.*)-(\d{1,4})$/);
+  if (!match || !match[1]) return { base: raw, unit: null };
+  return { base: match[1], unit: Number(match[2]) };
+}
+
 function buildPaginationMeta(page, limit, total) {
   return {
     page,
@@ -64,5 +73,6 @@ module.exports = {
   isValidDate,
   requireDate,
   cleanString,
+  splitUnitBarcode,
   buildPaginationMeta,
 };

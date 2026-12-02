@@ -2,7 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../db');
 const { asyncHandler, createError, cleanString } = require('../utils/http');
-const { authenticate, authorize } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -49,9 +49,6 @@ router.post(
     }
 
     const user = rows[0];
-    if (user.role !== 'admin') {
-      throw createError(403, 'Hanya admin yang dapat masuk');
-    }
 
     res.json({
       message: `Selamat datang, ${user.nama_lengkap}`,
@@ -61,7 +58,48 @@ router.post(
   })
 );
 
-router.get('/me', authenticate, authorize('admin'), (req, res) => {
+router.post(
+  '/register',
+  asyncHandler(async (req, res) => {
+    const nama_lengkap = cleanString(req.body.nama_lengkap);
+    const username = cleanString(req.body.username);
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const no_telp = cleanString(req.body.no_telp) || null;
+
+    if (nama_lengkap.length < 3 || nama_lengkap.length > 100) {
+      throw createError(400, 'Nama lengkap wajib diisi (3-100 karakter)');
+    }
+    if (!/^[A-Za-z0-9._-]{3,50}$/.test(username)) {
+      throw createError(
+        400,
+        'Username harus 3-50 karakter dan hanya boleh berisi huruf, angka, titik, garis bawah, atau tanda hubung'
+      );
+    }
+    if (password.length < 6) {
+      throw createError(400, 'Password minimal 6 karakter');
+    }
+    if (no_telp && !/^[0-9+\-\s]{8,15}$/.test(no_telp)) {
+      throw createError(400, 'Nomor telepon tidak valid (8-15 digit)');
+    }
+
+    try {
+      await pool.execute(
+        `INSERT INTO users (nama_lengkap, username, password, role, no_telp, status)
+         VALUES (?, ?, SHA2(?, 256), 'peminjam', ?, 'aktif')`,
+        [nama_lengkap, username, password, no_telp]
+      );
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') {
+        throw createError(409, 'Username sudah digunakan. Silakan pilih username lain.');
+      }
+      throw error;
+    }
+
+    res.status(201).json({ message: 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.' });
+  })
+);
+
+router.get('/me', authenticate, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 

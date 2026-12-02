@@ -173,6 +173,12 @@
     display: none !important;
   }
 
+  /* Modal di-portal ke <body> sehingga berada di luar .no-print — sembunyikan juga,
+     misalnya pengguna menekan Ctrl+P saat modal masih terbuka. */
+  [role='dialog'] {
+    display: none !important;
+  }
+
   .lg\:pl-72 {
     padding-left: 0 !important;
   }

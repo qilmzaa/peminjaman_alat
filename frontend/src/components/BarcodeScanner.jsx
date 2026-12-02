@@ -26,6 +26,7 @@ export default function BarcodeScanner({
   open,
   onClose,
   onScan,
+  notice = null,
   title = 'Scan Barcode',
   description = 'Gunakan scanner USB/Bluetooth atau kamera untuk membaca barcode alat.',
 }) {
@@ -43,6 +44,25 @@ export default function BarcodeScanner({
   const [facingMode, setFacingMode] = useState('environment');
   const [retryKey, setRetryKey] = useState(0);
 
+  // Deteksi ketikan scanner: scanner mengetik sangat rapat (<80ms antar karakter),
+  // sedangkan manusia mengetik lebih jauh. Dipakai untuk auto-kirim tanpa Enter.
+  const lastKeyRef = useRef(0);
+  const burstRef = useRef(false);
+  const idleTimerRef = useRef(null);
+
+  const clearIdleTimer = () => {
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  };
+
+  const resetBurst = () => {
+    lastKeyRef.current = 0;
+    burstRef.current = false;
+    clearIdleTimer();
+  };
+
   const submitScan = useCallback(
     (raw) => {
       const value = String(raw || '').trim();
@@ -55,10 +75,36 @@ export default function BarcodeScanner({
       playBeep();
       toast.success(`Barcode terbaca: ${value}`);
       setInput('');
+      resetBurst();
       onScan?.(value);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [onScan, toast]
   );
+
+  const handleInputChange = (event) => {
+    const value = event.target.value;
+    const now = Date.now();
+
+    if (value.length > input.length) {
+      const gap = now - lastKeyRef.current;
+      if (lastKeyRef.current === 0) {
+        burstRef.current = true; // awal rangkaian karakter
+      } else if (gap > 80) {
+        burstRef.current = false; // ada jeda → ketikan manual, jangan auto-kirim
+      }
+      lastKeyRef.current = now;
+    }
+
+    setInput(value);
+
+    // Sebagian scanner tidak mengirim suffix Enter. Kirim otomatis setelah jeda
+    // singkat, asal karakternya memang datang seperti ketikan scanner.
+    clearIdleTimer();
+    if (value.length >= 4 && burstRef.current) {
+      idleTimerRef.current = window.setTimeout(() => submitRef.current(value), 500);
+    }
+  };
 
   useEffect(() => {
     submitRef.current = submitScan;
@@ -71,9 +117,35 @@ export default function BarcodeScanner({
     setMode('usb');
     setCameraError('');
     setCameraState('idle');
+    resetBurst();
     const timer = window.setTimeout(() => inputRef.current?.focus(), 160);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      clearIdleTimer();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (!open || mode !== 'usb') return undefined;
+
+    // Pengaman: scanner USB mengetik seperti keyboard. Bila fokus sempat pindah
+    // keluar dari kolom input, alihkan ketikan ke kolom scan agar tidak hilang.
+    const handleKey = (event) => {
+      const target = event.target;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.length !== 1) return;
+      if (event.key === ' ' && tag === 'BUTTON') return;
+      event.preventDefault();
+      inputRef.current?.focus();
+      setInput((current) => current + event.key);
+    };
+
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [open, mode]);
 
   useEffect(() => {
     if (!open || mode !== 'camera') return undefined;
@@ -97,7 +169,10 @@ export default function BarcodeScanner({
             qrbox: { width: 260, height: 150 },
             aspectRatio: 1.7,
             formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128],
-            experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+            // Paksa ZXing bawaan. BarcodeDetector native di desktop umumnya hanya
+            // mendukung QR dan mengabaikan formatsToSupport, sehingga CODE128 tidak
+            // pernah terbaca bila dilewatkan ke sana.
+            experimentalFeatures: { useBarCodeDetectorIfSupported: false },
           },
           (decodedText) => {
             if (cancelled) return;
@@ -208,6 +283,24 @@ export default function BarcodeScanner({
           </button>
         </div>
 
+        {/* Hasil scan tetap terlihat di dalam modal supaya pengguna tahu
+            barcode terbaca atau tidak, bukan hanya toast sesaat. */}
+        {notice ? (
+          <div
+            className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+              notice.type === 'error'
+                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                : notice.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+            }`}
+            role="status"
+          >
+            <ScanLine size={17} className="mt-0.5 shrink-0" />
+            <p className="leading-relaxed">{notice.text}</p>
+          </div>
+        ) : null}
+
         {mode === 'usb' ? (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -234,15 +327,35 @@ export default function BarcodeScanner({
                   className="input pl-10 font-mono"
                   placeholder="Klik di sini, lalu pindai barcode..."
                   value={input}
-                  onChange={(event) => setInput(event.target.value)}
+                  onChange={handleInputChange}
                   onKeyDown={handleUsbKeyDown}
                   autoComplete="off"
                   spellCheck={false}
                 />
               </div>
+
+              {/* Indikator langsung: memperlihatkan apakah ketikan scanner benar-benar
+                  masuk ke kolom ini, sehingga kegagalan terlihat sejak awal. */}
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {input.length > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Ketikan diterima ({input.length} karakter)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-slate-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                    Menunggu scan...
+                  </span>
+                )}
+                {burstRef.current && input.length >= 4 ? (
+                  <span className="text-slate-400">Mengirim otomatis setelah berhenti...</span>
+                ) : null}
+              </div>
+
               <p className="help-text">
-                Scanner USB/Bluetooth akan mengetik kode lalu menekan Enter. Anda juga dapat mengetik manual lalu menekan
-                Enter.
+                Scanner USB/Bluetooth akan mengetik kode lalu menekan Enter. Jika scanner tidak mengirim Enter, kode
+                tetap terkirim otomatis setelah berhenti diketik. Anda juga dapat mengetik manual lalu menekan Enter.
               </p>
             </div>
           </div>
@@ -260,6 +373,15 @@ export default function BarcodeScanner({
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/90 p-4 text-center text-sm text-white">
                   <ShieldAlert size={24} className="text-amber-400" />
                   <p className="max-w-sm leading-relaxed">{cameraError}</p>
+                </div>
+              ) : null}
+              {cameraState === 'running' ? (
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-slate-900/75 px-3 py-2 text-xs font-semibold text-emerald-300">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  Kamera aktif — arahkan ke barcode
                 </div>
               ) : null}
             </div>

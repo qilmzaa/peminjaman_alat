@@ -1,27 +1,55 @@
 # Peminjaman Alat Lab RPL
 
-Aplikasi web khusus admin untuk mengelola peminjaman alat laboratorium RPL: pengajuan atas nama peminjam, persetujuan/penolakan, pengembalian beserta denda keterlambatan, inventaris, laporan, pengguna, dan log aktivitas.
+Aplikasi web untuk mengelola peminjaman alat laboratorium RPL dengan **tiga peran pengguna**: admin, petugas, dan peminjam. Fitur mencakup pengajuan atas nama peminjam, persetujuan/penolakan, pengembalian beserta denda keterlambatan, inventaris, laporan, pengguna, dan log aktivitas. Peminjam dapat mendaftar sendiri melalui halaman `/register` dan mengajukan pinjam alat secara mandiri.
+
+Halaman depan (`/`) adalah **landing page publik** yang bisa dibuka tanpa login — memuat ringkasan fitur, alur peminjaman, serta tombol **Masuk** dan **Daftar**. Pengunjung yang sudah login akan melihat tombol **Buka Dashboard** sebagai gantinya.
 
 Aplikasi memakai **React + Vite + Tailwind CSS** di frontend dan **Node.js + Express + MySQL/MariaDB** di backend. Backend memanfaatkan database `db_peminjaman_alat` yang sudah ada **tanpa mengubah struktur tabel, trigger, function, atau stored procedure**.
 
 ---
 
+## Peran dan Hak Akses
+
+| Fitur | Admin | Petugas | Peminjam |
+|-------|:-----:|:-------:|:--------:|
+| Login & dashboard | ✔ | ✔ | ✔ (dashboard sendiri) |
+| Pengajuan (ajukan, setujui, tolak) | ✔ | ✔ | Ajukan milik sendiri saja |
+| Pengembalian (termasuk scan barcode) | ✔ | ✔ | — |
+| Laporan peminjaman | ✔ | ✔ | — |
+| Daftar alat | ✔ (kelola) | ✔ (hanya baca) | ✔ (tombol Ajukan Pinjam) |
+| Cetak label barcode | ✔ | ✔ | — |
+| Kategori alat | ✔ | — | — |
+| Manajemen pengguna | ✔ | — | — |
+| Log aktivitas | ✔ | — | — |
+| Peminjaman Saya (riwayat sendiri) | — | — | ✔ |
+| Register publik (`/register`) | — | — | ✔ (akun baru role peminjam) |
+
+Hak akses **ditegakkan di backend** melalui middleware `authenticate` + `authorize(...)` pada setiap route, bukan hanya dengan menyembunyikan menu di frontend. Peminjam selalu dibatasi pada data miliknya sendiri (`id_user` dipaksa dari token JWT).
+
+---
+
 ## Fitur Utama
 
-- Login admin dengan `SHA2(password, 256)`; akun aktif ber-role selain `admin` ditolak dengan pesan "Hanya admin yang dapat masuk".
-- Autentikasi JWT (disimpan di `localStorage`) dan pembatasan fitur operasional ke role `admin`.
-- Tidak ada registrasi publik atau halaman khusus petugas/peminjam.
-- Dashboard admin.
+- **Landing page publik di `/`** (`pages/Landing.jsx`): navbar, hero berlatar foto pemandangan (`public/hero-pemandangan.jpg`) dengan overlay gelap, kartu peran (peminjam/petugas/admin), keunggulan, alur 3 langkah, CTA, dan footer. Tanpa login; tombol berubah menjadi **Buka Dashboard** bila pengunjung sudah masuk.
+- Login semua peran (`admin`, `petugas`, `peminjam`) dengan `SHA2(password, 256)` dan status `aktif`.
+- Register publik di `/register` untuk membuat akun peminjam baru (username unik, duplikat → 409).
+- Autentikasi JWT (disimpan di `localStorage`) dengan pembatasan peran per endpoint.
+- Dashboard per peran: statistik global (admin/petugas) atau statistik pribadi + batas 3 peminjaman aktif (peminjam).
 - Alur peminjaman lengkap:
-  1. Admin mengajukan peminjaman atas nama peminjam aktif.
-  2. Admin menyetujui atau menolak pengajuan.
-  3. Admin memproses pengembalian.
+  1. Peminjam mengajukan sendiri, atau admin/petugas mengajukan atas nama peminjam.
+  2. Admin/petugas menyetujui atau menolak pengajuan.
+  3. Admin/petugas memproses pengembalian.
 - Validasi stok, batas maksimal **3 peminjaman aktif** per peminjam, dan perhitungan denda keterlambatan.
-- Barcode CODE128, cetak label admin, serta pemindaian saat memproses pengembalian.
-- CRUD alat dan kategori (admin).
-- Manajemen pengguna: tambah, ubah, reset password, aktif/nonaktif (admin).
-- Laporan peminjaman dengan filter status, tanggal, pencarian, dan ringkasan total denda.
-- Log aktivitas dengan pagination server-side.
+- Barcode CODE128 per unit (`ALT-001-1`, `ALT-001-2`, ...) yang dibuat di web tanpa mengubah database — tersedia di halaman Cetak Label dan Detail Alat. Saat scan, barcode unit dikenali sebagai alat dasarnya.
+- Cetak label barcode, serta pemindaian (barcode dasar maupun barcode unit) saat memproses pengembalian. Sebelum cetak, muncul **ringkasan cetak** berisi daftar barang beserta jumlah label dan rentang barcode tiap alat — jumlahnya dapat diubah langsung di ringkasan, sehingga hanya barang pilihan yang tercetak (bukan seluruh stok).
+- Halaman Cetak Label juga dapat **menyertakan struk peminjaman** (pilihan "Sertakan struk peminjaman"). Satu lembar cetak A4 lalu berisi **struk di bagian atas dan label barcode di bawahnya**, dipisah garis putus-putus. Pilihan "Tanpa struk" mempertahankan perilaku lama (label saja). `StrukPeminjaman` menerima prop `embedded` agar dapat dipakai di dalam halaman lain tanpa toolbar dan tanpa batas lebar `max-w-sm`.
+- **Struk pengembalian** yang dapat dicetak dari modal "Pengembalian Berhasil": memuat logo web, no. struk, petugas, tanggal pinjam – dikembalikan, hari terlambat, total denda bila ada, serta **gambar barcode CODE128** alatnya sehingga struk sekaligus dapat dipindai.
+- **Struk peminjaman** yang dapat dicetak dari halaman Pengembalian (kolom Aksi, saat serah-terima) dan Peminjaman Saya: memuat logo web, no. struk, data peminjam, alat beserta **gambar barcode** (dan rentang barcode unit bila jumlah lebih dari satu), periode pinjam, dan status.
+- Hasil scan barcode **ditampilkan di dalam modal scan** (bukan toast sesaat): barcode terbaca tetapi tanpa pinjaman aktif akan menyebutkan nama alatnya, dan barcode yang tidak terdaftar akan menyebutkan alasannya. Kolom input juga tetap menerima ketikan scanner USB walaupun fokus sempat berpindah.
+- CRUD alat dan kategori (admin saja); petugas hanya membaca daftar alat.
+- Manajemen pengguna (admin): tambah, ubah, reset password, aktif/nonaktif.
+- Laporan peminjaman (admin & petugas) dengan filter status, tanggal, pencarian, dan ringkasan total denda.
+- Log aktivitas (admin) dengan pagination server-side.
 - Pagination, modal, toast, loading state, konfirmasi hapus, format rupiah/tanggal, dan tampilan responsif.
 - Semua query menggunakan prepared statement (`?`); password tidak pernah dikirim ke frontend.
 - Error API dikembalikan dalam format JSON `{ "message": "..." }` dengan HTTP status yang sesuai.
@@ -62,7 +90,7 @@ peminjaman_alat/
 │     ├─ api/               # axios client
 │     ├─ components/        # layout, modal, pagination, badge, dll.
 │     ├─ context/           # AuthContext, ToastContext
-│     ├─ pages/             # halaman admin dan login
+│     ├─ pages/             # landing page, halaman admin, dan login
 │     └─ utils/             # format rupiah/tanggal, konstanta
 └─ README.md
 ```
@@ -165,19 +193,22 @@ npm run preview
 
 ## Akun Demo
 
-Data awal database menyediakan akun admin berikut:
+Data awal database menyediakan akun berikut:
 
-| Role  | Username | Password   |
-|-------|----------|------------|
-| Admin | `admin`  | `admin123` |
+| Role     | Username  | Password    |
+|----------|-----------|-------------|
+| Admin    | `admin`   | `admin123`  |
+| Petugas  | `petugas1`| `petugas123`|
+| Peminjam | `siswa1`  | `siswa123`  |
+| Peminjam | `siswa2`  | `siswa123`  |
 
-Petugas dan peminjam yang tersisa di tabel pengguna hanya dapat dikelola admin; mereka tidak dapat login ke panel.
+Peminjam baru dapat mendaftar sendiri lewat halaman `/register` (atau dibuat admin dari halaman Pengguna). Akun petugas dan admin hanya dibuat oleh admin.
 
 ---
 
 ## Daftar Endpoint API
 
-Semua endpoint operasional (kecuali login dan health check) memerlukan header:
+Semua endpoint operasional (kecuali login, register, dan health check) memerlukan header:
 
 ```
 Authorization: Bearer <token>
@@ -194,22 +225,23 @@ Authorization: Bearer <token>
 
 | Method | Endpoint             | Akses   | Keterangan |
 |--------|----------------------|---------|------------|
-| POST   | `/api/auth/login`    | Publik  | Login (`username`, `password`) |
-| GET    | `/api/auth/me`       | Admin   | Profil admin saat ini |
+| POST   | `/api/auth/login`    | Publik  | Login semua peran (`username`, `password`) |
+| POST   | `/api/auth/register` | Publik  | Daftar akun peminjam baru (`nama_lengkap`, `username`, `password`, `no_telp` opsional) |
+| GET    | `/api/auth/me`       | Semua peran login | Profil pengguna saat ini |
 
 ### Dashboard
 
 | Method | Endpoint         | Akses | Keterangan |
 |--------|------------------|-------|------------|
-| GET    | `/api/dashboard` | Admin | Statistik & data terbaru untuk panel admin |
+| GET    | `/api/dashboard` | Admin, Petugas, Peminjam | Statistik global (admin/petugas) atau statistik pribadi (peminjam) |
 
 ### Alat
 
 | Method | Endpoint          | Akses            | Keterangan |
 |--------|-------------------|------------------|------------|
-| GET    | `/api/alat`       | Admin            | Daftar alat; filter `q`, `id_kategori` |
-| GET    | `/api/alat/:id`   | Admin            | Detail alat |
-| GET    | `/api/alat/barcode/:barcode` | Admin | Cari alat berdasarkan barcode |
+| GET    | `/api/alat`       | Semua peran login | Daftar alat; filter `q`, `id_kategori` |
+| GET    | `/api/alat/:id`   | Semua peran login | Detail alat |
+| GET    | `/api/alat/barcode/:barcode` | Semua peran login | Cari alat berdasarkan barcode |
 | POST   | `/api/alat`       | Admin            | Tambah alat |
 | PUT    | `/api/alat/:id`   | Admin            | Ubah alat |
 | DELETE | `/api/alat/:id`   | Admin            | Hapus alat |
@@ -218,7 +250,7 @@ Authorization: Bearer <token>
 
 | Method | Endpoint              | Akses | Keterangan |
 |--------|-----------------------|-------|------------|
-| GET    | `/api/kategori`       | Admin | Daftar kategori + jumlah alat |
+| GET    | `/api/kategori`       | Semua peran login | Daftar kategori + jumlah alat |
 | POST   | `/api/kategori`       | Admin | Tambah kategori |
 | PUT    | `/api/kategori/:id`   | Admin | Ubah kategori |
 | DELETE | `/api/kategori/:id`   | Admin | Hapus kategori |
@@ -227,18 +259,19 @@ Authorization: Bearer <token>
 
 | Method | Endpoint                       | Akses           | Keterangan |
 |--------|--------------------------------|-----------------|------------|
-| GET    | `/api/peminjaman`              | Admin           | Daftar transaksi; filter `status`, `q`, `start`, `end`, `id_user` |
-| GET    | `/api/peminjaman/aktif-by-barcode/:barcode` | Admin | Peminjaman aktif berdasarkan barcode alat |
-| POST   | `/api/peminjaman`              | Admin           | Ajukan atas nama peminjam (`id_user`, `id_alat`, `jumlah`, `tgl_pinjam`, `tgl_kembali_rencana`) |
-| PATCH  | `/api/peminjaman/:id/setujui`  | Admin           | Setujui pengajuan |
-| PATCH  | `/api/peminjaman/:id/tolak`    | Admin           | Tolak pengajuan (`catatan` wajib) |
-| POST   | `/api/peminjaman/:id/kembali`  | Admin           | Proses pengembalian (`tgl_kembali`, `kondisi`) |
+| GET    | `/api/peminjaman`              | Semua peran login | Daftar transaksi; filter `status`, `q`, `start`, `end`, `id_user`. Peminjam selalu melihat data miliknya sendiri |
+| GET    | `/api/peminjaman/aktif-by-barcode/:barcode` | Admin, Petugas | Peminjaman aktif berdasarkan barcode alat |
+| POST   | `/api/peminjaman`              | Semua peran login | Ajukan peminjaman (`id_alat`, `jumlah`, `tgl_pinjam`, `tgl_kembali_rencana`). Peminjam tidak mengirim `id_user`; admin/petugas wajib mengirim `id_user` peminjam |
+| PATCH  | `/api/peminjaman/:id/setujui`  | Admin, Petugas  | Setujui pengajuan |
+| PATCH  | `/api/peminjaman/:id/tolak`    | Admin, Petugas  | Tolak pengajuan (`catatan` wajib) |
+| POST   | `/api/peminjaman/:id/kembali`  | Admin, Petugas  | Proses pengembalian (`tgl_kembali`, `kondisi`) |
 
 ### Laporan, Pengguna, Log
 
 | Method | Endpoint         | Akses          | Keterangan |
 |--------|------------------|----------------|------------|
-| GET    | `/api/laporan`   | Admin          | Laporan + ringkasan; filter `status`, `start`, `end`, `q` |
+| GET    | `/api/laporan`   | Admin, Petugas | Laporan + ringkasan; filter `status`, `start`, `end`, `q` |
+| GET    | `/api/users/peminjam` | Admin, Petugas | Daftar peminjam aktif (`id_user`, `nama_lengkap`, `username`) untuk form pengajuan |
 | GET    | `/api/users`     | Admin          | Daftar pengguna; pagination `page`, `limit`; filter `q`, `role`, `status` |
 | POST   | `/api/users`     | Admin          | Tambah pengguna |
 | PUT    | `/api/users/:id` | Admin          | Ubah data/reset password/status pengguna |
@@ -248,11 +281,12 @@ Authorization: Bearer <token>
 
 ## Aturan Bisnis Penting
 
-- **Login** memakai `password = SHA2(?, 256)`, `status = 'aktif'`, dan `role = 'admin'`.
-- **Batas 3 peminjaman aktif** ditegakkan oleh `sp_ajukan_peminjaman`; admin memilih peminjam aktif pada form pengajuan.
+- **Login** memakai `password = SHA2(?, 256)`, `status = 'aktif'`, dan terbuka untuk semua role (`admin`, `petugas`, `peminjam`).
+- **Register publik** hanya membuat akun ber-role `peminjam` dengan status `aktif`.
+- **Batas 3 peminjaman aktif** ditegakkan oleh `sp_ajukan_peminjaman`; admin/petugas memilih peminjam aktif pada form pengajuan, peminjam mengajukan untuk dirinya sendiri.
 - **Stok** divalidasi sebelum pengajuan melalui view `v_inventaris_alat`.
-- **Persetujuan/penolakan** memanggil stored procedure yang sudah ada dan memeriksa pesan hasilnya.
-- **Pengembalian** memanggil `sp_proses_pengembalian`; denda dihitung berdasarkan keterlambatan dan dikembalikan ke frontend untuk ditampilkan.
+- **Persetujuan/penolakan** (admin & petugas) memanggil stored procedure yang sudah ada dan memeriksa pesan hasilnya.
+- **Pengembalian** memanggil `sp_proses_pengembalian`; denda dihitung berdasarkan keterlambatan dan dikembalikan ke frontend untuk ditampilkan. Hasilnya tersedia sebagai **struk cetak** (`StrukPengembalian`) berisi logo web, tanggal pinjam – dikembalikan, nominal denda, dan gambar barcode alat. Saat mencetak, halaman hanya merender area struk sehingga sidebar/header tidak ikut tercetak dan tidak menghasilkan halaman kosong.
 - **Foreign key / duplikasi data** dipetakan menjadi pesan error yang mudah dipahami (misalnya username sudah dipakai atau data masih dipakai).
 - **Akun sendiri** tidak dapat dinonaktifkan oleh admin yang sedang login.
 

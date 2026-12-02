@@ -6,11 +6,12 @@ const {
   parseId,
   requireDate,
   cleanString,
+  splitUnitBarcode,
 } = require('../utils/http');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(authenticate, authorize('admin'));
+router.use(authenticate);
 
 const KONDISI = ['baik', 'rusak ringan', 'rusak berat'];
 const STATUS = ['menunggu', 'disetujui', 'ditolak', 'dikembalikan'];
@@ -25,17 +26,25 @@ function isSuccess(row) {
   return row && typeof row.pesan === 'string' && row.pesan.startsWith('BERHASIL');
 }
 
+function isCreateSuccess(row) {
+  if (!row) return false;
+  if (row.id_peminjaman_baru) return true;
+  return isSuccess(row);
+}
+
 router.get(
   '/aktif-by-barcode/:barcode',
+  authorize('admin', 'petugas'),
   asyncHandler(async (req, res) => {
     const barcode = cleanString(req.params.barcode);
     if (!barcode) throw createError(400, 'Barcode wajib diisi');
+    const { base } = splitUnitBarcode(barcode);
 
     const [alatRows] = await pool.execute(
       `SELECT id_alat, kode_alat, barcode, nama_alat
          FROM alat
-        WHERE barcode = ? LIMIT 1`,
-      [barcode]
+        WHERE barcode IN (?, ?) LIMIT 1`,
+      [barcode, base]
     );
     if (alatRows.length === 0) throw createError(404, 'Barcode tidak terdaftar');
 
@@ -51,9 +60,9 @@ router.get(
          JOIN users u ON u.id_user = p.id_user
          JOIN alat a ON a.id_alat = p.id_alat
          JOIN kategori k ON k.id_kategori = a.id_kategori
-        WHERE a.barcode = ? AND p.status = 'disetujui'
+        WHERE a.barcode IN (?, ?) AND p.status = 'disetujui'
         ORDER BY p.tgl_pinjam ASC, p.id_peminjaman ASC`,
-      [barcode]
+      [barcode, base]
     );
 
     res.json({ data: rows, alat: alatRows[0] });
@@ -66,7 +75,10 @@ router.get(
     const conditions = [];
     const params = [];
 
-    if (req.query.id_user) {
+    if (req.user.role === 'peminjam') {
+      conditions.push('p.id_user = ?');
+      params.push(req.user.id_user);
+    } else if (req.query.id_user) {
       conditions.push('p.id_user = ?');
       params.push(parseId(req.query.id_user, 'ID peminjam'));
     }
@@ -103,7 +115,7 @@ router.get(
       `SELECT v.id_peminjaman, v.peminjam, v.nama_alat, v.nama_kategori, v.jumlah,
               v.tgl_pinjam, v.tgl_kembali_rencana, v.tgl_kembali, v.denda, v.status,
               p.id_user, p.id_alat, p.id_petugas, p.tgl_pengajuan, p.catatan,
-              u.username, u.no_telp, a.kode_alat,
+              u.username, u.no_telp, a.kode_alat, a.barcode,
               g.hari_terlambat, g.kondisi_kembali,
               CASE WHEN p.status = 'disetujui' AND p.tgl_kembali_rencana < CURDATE()
                    THEN 1 ELSE 0 END AS terlambat,
@@ -125,7 +137,8 @@ router.get(
 router.post(
   '/',
   asyncHandler(async (req, res) => {
-    const id_user = parseId(req.body.id_user, 'ID peminjam');
+    const id_user =
+      req.user.role === 'peminjam' ? req.user.id_user : parseId(req.body.id_user, 'ID peminjam');
     const id_alat = parseId(req.body.id_alat, 'ID alat');
     const jumlah = Number.parseInt(req.body.jumlah, 10);
     const tgl_pinjam = requireDate(req.body.tgl_pinjam, 'Tanggal pinjam');
@@ -165,7 +178,7 @@ router.post(
       [id_user, id_alat, jumlah, tgl_pinjam, tgl_kembali]
     );
     const row = procedureRow(results);
-    if (!isSuccess(row)) {
+    if (!isCreateSuccess(row)) {
       throw createError(409, row?.pesan || 'GAGAL: pengajuan peminjaman tidak dapat dibuat');
     }
 
@@ -178,6 +191,7 @@ router.post(
 
 router.patch(
   '/:id/setujui',
+  authorize('admin', 'petugas'),
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id, 'ID peminjaman');
     const [results] = await pool.execute('CALL sp_setujui_peminjaman(?, ?)', [id, req.user.id_user]);
@@ -193,6 +207,7 @@ router.patch(
 
 router.patch(
   '/:id/tolak',
+  authorize('admin', 'petugas'),
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id, 'ID peminjaman');
     const catatan = cleanString(req.body.catatan);
@@ -213,6 +228,7 @@ router.patch(
 
 router.post(
   '/:id/kembali',
+  authorize('admin', 'petugas'),
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id, 'ID peminjaman');
     const tgl_kembali = requireDate(req.body.tgl_kembali, 'Tanggal kembali');

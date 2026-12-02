@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw, ScanLine, Wallet } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Printer,
+  RotateCcw,
+  ScanLine,
+  Wallet,
+} from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import EmptyState from '../components/EmptyState';
 import Pagination from '../components/Pagination';
 import Modal from '../components/Modal';
 import BarcodeScanner from '../components/BarcodeScanner';
+import StrukPengembalian from '../components/StrukPengembalian';
+import StrukPeminjaman from '../components/StrukPeminjaman';
 import { OverdueBadge } from '../components/Badges';
 import { PageLoader, Spinner } from '../components/Loading';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import api, { getErrorMessage } from '../api/client';
 import { diffDays, formatRupiah, formatTanggal, isOverdue, todayISO } from '../utils/format';
 import { DENDA_PER_HARI_PER_UNIT, KONDISI_OPTIONS } from '../utils/constants';
@@ -16,6 +27,7 @@ const LIMIT = 10;
 
 export default function Pengembalian() {
   const toast = useToast();
+  const { user } = useAuth();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -24,8 +36,11 @@ export default function Pengembalian() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
+  // struk: { type: 'pengembalian' | 'peminjaman', data } — null saat tidak mencetak.
+  const [struk, setStruk] = useState(null);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanMatches, setScanMatches] = useState([]);
+  const [scanNotice, setScanNotice] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,30 +66,59 @@ export default function Pengembalian() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
+  // Cetak struk: tunggu React selesai me-render area struk, lalu panggil dialog cetak.
+  useEffect(() => {
+    if (!struk) return undefined;
+    const handleAfterPrint = () => setStruk(null);
+    window.addEventListener('afterprint', handleAfterPrint);
+    const timer = window.setTimeout(() => window.print(), 80);
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+      window.clearTimeout(timer);
+    };
+  }, [struk]);
+
   const openProcess = (item) => {
     setTarget(item);
     setForm({ tgl_kembali: todayISO(), kondisi: 'baik' });
     setError('');
   };
 
-  const handleBarcodeScan = async (value) => {
-    setScanOpen(false);
+  const openScanner = () => {
+    setScanNotice(null);
     setScanMatches([]);
+    setScanOpen(true);
+  };
+
+  const handleBarcodeScan = async (value) => {
+    setScanMatches([]);
+    setScanNotice({ type: 'info', text: `Memeriksa barcode ${value}...` });
     try {
       const { data } = await api.get(`/peminjaman/aktif-by-barcode/${encodeURIComponent(value)}`);
       const matches = data.data || [];
+      const alat = data.alat;
 
       if (matches.length === 0) {
-        toast.info(`Tidak ada peminjaman aktif untuk barcode ${value}`);
+        // Barcode terbaca dengan benar, tetapi memang tidak ada pinjaman aktif.
+        setScanNotice({
+          type: 'info',
+          text: alat
+            ? `Barcode terbaca — ${alat.nama_alat} (${alat.kode_alat}). Namun tidak ada peminjaman aktif untuk alat ini, sehingga tidak ada yang bisa diproses pengembaliannya.`
+            : `Barcode ${value} terbaca, tetapi tidak ada peminjaman aktif.`,
+        });
         return;
       }
       if (matches.length === 1) {
+        setScanNotice(null);
+        setScanOpen(false);
         openProcess(matches[0]);
         return;
       }
+      setScanNotice(null);
+      setScanOpen(false);
       setScanMatches(matches);
     } catch (requestError) {
-      toast.error(getErrorMessage(requestError));
+      setScanNotice({ type: 'error', text: getErrorMessage(requestError) });
     }
   };
 
@@ -105,8 +149,14 @@ export default function Pengembalian() {
         ...response.data,
         id_peminjaman: target.id_peminjaman,
         peminjam: target.peminjam,
+        username: target.username,
         nama_alat: target.nama_alat,
+        kode_alat: target.kode_alat,
+        barcode: target.barcode || target.kode_alat,
+        nama_kategori: target.nama_kategori,
         jumlah: target.jumlah,
+        tgl_pinjam: target.tgl_pinjam,
+        tgl_kembali_rencana: target.tgl_kembali_rencana,
         tgl_kembali: form.tgl_kembali,
         kondisi: form.kondisi,
       });
@@ -119,6 +169,24 @@ export default function Pengembalian() {
     }
   };
 
+  // Saat mencetak, hanya struk yang dirender agar dialog cetak tidak
+  // menangkap sidebar/header dan tidak menghasilkan halaman kosong.
+  if (struk) {
+    return struk.type === 'peminjaman' ? (
+      <StrukPeminjaman
+        data={struk.data}
+        petugas={user?.nama_lengkap}
+        onClose={() => setStruk(null)}
+      />
+    ) : (
+      <StrukPengembalian
+        data={struk.data}
+        petugas={user?.nama_lengkap}
+        onClose={() => setStruk(null)}
+      />
+    );
+  }
+
   if (loading) return <PageLoader label="Memuat peminjaman aktif..." />;
 
   return (
@@ -127,7 +195,7 @@ export default function Pengembalian() {
         title="Proses Pengembalian"
         description="Catat pengembalian alat, kondisi saat dikembalikan, serta denda keterlambatan."
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setScanOpen(true)}>
+          <button type="button" className="btn btn-primary" onClick={openScanner}>
             <ScanLine size={17} />
             Scan Barcode
           </button>
@@ -146,7 +214,7 @@ export default function Pengembalian() {
             </p>
           </div>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={() => setScanOpen(true)}>
+        <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={openScanner}>
           <ScanLine size={14} />
           Mulai Scan
         </button>
@@ -236,7 +304,15 @@ export default function Pengembalian() {
                       )}
                     </td>
                     <td>
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setStruk({ type: 'peminjaman', data: item })}
+                        >
+                          <Printer size={14} />
+                          Cetak Struk
+                        </button>
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => openProcess(item)}>
                           <RotateCcw size={14} />
                           Proses Pengembalian
@@ -371,6 +447,7 @@ export default function Pengembalian() {
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         onScan={handleBarcodeScan}
+        notice={scanNotice}
         title="Scan Barcode Pengembalian"
         description="Pindai barcode alat untuk menemukan peminjaman berstatus disetujui."
       />
@@ -444,9 +521,17 @@ export default function Pengembalian() {
         title="Pengembalian Berhasil"
         size="sm"
         footer={
-          <div className="flex justify-end">
-            <button type="button" className="btn btn-primary" onClick={() => setResult(null)}>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className="btn btn-secondary" onClick={() => setResult(null)}>
               Selesai
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setStruk({ type: 'pengembalian', data: result })}
+            >
+              <Printer size={16} />
+              Cetak Struk
             </button>
           </div>
         }

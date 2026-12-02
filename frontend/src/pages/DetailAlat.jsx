@@ -6,7 +6,7 @@ import BarcodeView from '../components/BarcodeView';
 import { KondisiBadge } from '../components/Badges';
 import { PageLoader } from '../components/Loading';
 import api, { getErrorMessage } from '../api/client';
-import { formatNumber } from '../utils/format';
+import { formatNumber, unitBarcode } from '../utils/format';
 
 export default function DetailAlat() {
   const { id } = useParams();
@@ -35,6 +35,10 @@ export default function DetailAlat() {
   }, [id]);
 
   if (loading) return <PageLoader label="Memuat detail alat..." />;
+
+  const totalUnits = Number(alat?.total_aset) || 0;
+  const unitBase = alat?.barcode || alat?.kode_alat || 'UNIT';
+  const unitList = Array.from({ length: totalUnits }, (_, index) => unitBarcode(unitBase, index + 1));
 
   if (error || !alat) {
     return (
@@ -121,7 +125,7 @@ export default function DetailAlat() {
             <h2 className="text-base font-bold text-slate-900">Barcode Alat</h2>
             <p className="mt-0.5 text-sm text-slate-500">Format CODE 128. Gunakan untuk scan saat pengajuan atau pengembalian.</p>
           </div>
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+          <div className="flex flex-1 flex-col items-center gap-4 p-6">
             <div className="w-full rounded-2xl border border-dashed border-slate-300 bg-white p-5">
               <BarcodeView value={alat.barcode} height={86} width={2.2} displayValue fontSize={15} className="mx-auto" />
             </div>
@@ -130,9 +134,42 @@ export default function DetailAlat() {
               <p className="mt-1 text-sm text-slate-500">{alat.nama_alat}</p>
               <p className="mt-0.5 text-xs text-slate-400">{alat.kode_alat} · {alat.nama_kategori}</p>
             </div>
+
+            <div className="w-full rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Barcode per unit</p>
+                <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-inset ring-slate-200">
+                  {formatNumber(totalUnits)} unit
+                </span>
+              </div>
+              {totalUnits < 1 ? (
+                <p className="mt-3 text-sm text-slate-500">Belum ada unit terdaftar untuk alat ini.</p>
+              ) : (
+                <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {unitList.map((code) => (
+                    <div
+                      key={code}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[10px] font-bold text-indigo-600">
+                          {code.split('-').pop()}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-slate-700">{code}</span>
+                      </div>
+                      <BarcodeView value={code} height={22} width={1.1} className="max-w-[110px]" />
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+                Scan barcode unit akan dikenali sebagai alat ini saat pengajuan atau pengembalian.
+              </p>
+            </div>
+
             <Link to="/alat" className="btn btn-primary w-full">
               <ArrowLeft size={16} />
-              Kembali ke Kelola Alat
+              Kembali ke Daftar Alat
             </Link>
           </div>
         </div>

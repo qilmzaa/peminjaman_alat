@@ -4,7 +4,7 @@ const { asyncHandler, createError, parseId, cleanString } = require('../utils/ht
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(authenticate, authorize('admin'));
+router.use(authenticate);
 
 const SELECT_KATEGORI = `
   SELECT k.id_kategori, k.nama_kategori, k.deskripsi,

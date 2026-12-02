@@ -18,6 +18,7 @@ import BarcodeView from '../components/BarcodeView';
 import { KondisiBadge } from '../components/Badges';
 import { Spinner } from '../components/Loading';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import api, { getErrorMessage } from '../api/client';
 import { formatNumber } from '../utils/format';
 import { KONDISI_OPTIONS } from '../utils/constants';
@@ -36,6 +37,8 @@ const EMPTY_FORM = {
 
 export default function Alat() {
   const toast = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const [alat, setAlat] = useState([]);
   const [kategori, setKategori] = useState([]);
@@ -191,13 +194,19 @@ export default function Alat() {
   return (
     <div>
       <PageHeader
-        title="Kelola Alat"
-        description="Tambah, ubah, dan hapus data alat laboratorium. Barcode akan otomatis mengikuti kode alat jika dikosongkan."
+        title={isAdmin ? 'Kelola Alat' : 'Daftar Alat'}
+        description={
+          isAdmin
+            ? 'Tambah, ubah, dan hapus data alat laboratorium. Barcode akan otomatis mengikuti kode alat jika dikosongkan.'
+            : 'Daftar alat laboratorium beserta stok dan kondisinya. Perubahan data alat hanya dapat dilakukan oleh admin.'
+        }
         actions={
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={17} />
-            Tambah Alat
-          </button>
+          isAdmin ? (
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              <Plus size={17} />
+              Tambah Alat
+            </button>
+          ) : null
         }
       />
 
@@ -243,7 +252,7 @@ export default function Alat() {
                 title="Alat tidak ditemukan"
                 description={search || kategoriFilter ? 'Coba ubah kata kunci atau filter kategori.' : 'Belum ada alat yang terdaftar.'}
                 action={
-                  !search && !kategoriFilter ? (
+                  !search && !kategoriFilter && isAdmin ? (
                     <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                       <Plus size={15} /> Tambah Alat
                     </button>
@@ -305,23 +314,27 @@ export default function Alat() {
                             <Barcode size={14} />
                             Barcode
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => openEdit(item)}
-                            aria-label={`Ubah ${item.nama_alat}`}
-                          >
-                            <Pencil size={14} />
-                            Ubah
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 focus:ring-rose-300"
-                            onClick={() => setDeleteTarget(item)}
-                            aria-label={`Hapus ${item.nama_alat}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {isAdmin ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => openEdit(item)}
+                                aria-label={`Ubah ${item.nama_alat}`}
+                              >
+                                <Pencil size={14} />
+                                Ubah
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 focus:ring-rose-300"
+                                onClick={() => setDeleteTarget(item)}
+                                aria-label={`Hapus ${item.nama_alat}`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
